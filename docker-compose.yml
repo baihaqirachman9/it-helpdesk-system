@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: helpdesk_db
+    restart: always
+    environment:
+      POSTGRES_USER: admin_helpdesk
+      POSTGRES_PASSWORD: rahasia_password_123
+      POSTGRES_DB: helpdesk_enterprise
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: helpdesk_redis
+    restart: always
+    ports:
+      - "6379:6379"
+
+volumes:
+  pgdata:
