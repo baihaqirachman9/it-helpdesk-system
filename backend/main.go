@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/baihaqirachman9/helpdesk-backend/internal/handler"
+	"github.com/baihaqirachman9/helpdesk-backend/internal/middleware"
 	"github.com/baihaqirachman9/helpdesk-backend/internal/repository"
 	"github.com/baihaqirachman9/helpdesk-backend/internal/usecase"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,12 +22,29 @@ func main() {
 	}
 	defer dbPool.Close()
 
+	// Inisialisasi Ticket
 	ticketRepo := repository.NewTicketRepository(dbPool)
 	ticketUC := usecase.NewTicketUsecase(ticketRepo)
 	ticketHandler := handler.NewTicketHandler(ticketUC)
 
+	// Inisialisasi Auth
+	userRepo := repository.NewUserRepository(dbPool)
+	authUC := usecase.NewAuthUsecase(userRepo)
+	authHandler := handler.NewAuthHandler(authUC)
+
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/v1/tickets", ticketHandler.HandleTickets)
+
+	// Endpoint Publik (Tidak butuh token)
+	mux.HandleFunc("/api/v1/register", authHandler.Register)
+	mux.HandleFunc("/api/v1/login", authHandler.Login)
+
+	// Endpoint Terproteksi (Wajib login / membawa JWT Token)
+	mux.HandleFunc("/api/v1/tickets", middleware.AuthMiddleware(ticketHandler.HandleTickets))
+
+	// Contoh Endpoint RBAC (Hanya untuk agent & admin)
+	mux.HandleFunc("/api/v1/admin/stats", middleware.RequireRole([]string{"agent", "admin"}, func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"message": "Selamat datang di panel khusus Teknisi & Admin!"}`))
+	}))
 
 	c := cors.New(cors.Options{
 		AllowedOrigins: []string{"http://localhost:3000"},

@@ -1,9 +1,19 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { Ticket } from '@/types/ticket';
 
+interface UserInfo {
+  id: number;
+  name: string;
+  email: string;
+  role: 'employee' | 'agent' | 'admin';
+}
+
 export default function HelpdeskDashboard() {
+  const router = useRouter();
+  const [user, setUser] = useState<UserInfo | null>(null);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
@@ -11,10 +21,21 @@ export default function HelpdeskDashboard() {
   const [priority, setPriority] = useState<'low' | 'medium' | 'high' | 'critical'>('low');
   const [loading, setLoading] = useState(false);
 
-  // Mengambil daftar tiket dari Backend Golang saat halaman dibuka
-  const fetchTickets = async () => {
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    router.push('/login');
+  };
+
+  const fetchTickets = async (token: string) => {
     try {
-      const res = await fetch('http://localhost:8080/api/v1/tickets');
+      const res = await fetch('http://localhost:8080/api/v1/tickets', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.status === 401) {
+        handleLogout();
+        return;
+      }
       if (res.ok) {
         const data = await res.json();
         setTickets(data);
@@ -25,20 +46,33 @@ export default function HelpdeskDashboard() {
   };
 
   useEffect(() => {
-    fetchTickets();
-  }, []);
+    const token = localStorage.getItem('token');
+    const savedUser = localStorage.getItem('user');
 
-  // Mengirim tiket baru ke Backend Golang
+    if (!token || !savedUser) {
+      router.push('/login');
+      return;
+    }
+
+    setUser(JSON.parse(savedUser));
+    fetchTickets(token);
+  }, [router]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
+    const token = localStorage.getItem('token');
+    if (!token || !user) return;
 
+    setLoading(true);
     try {
       const res = await fetch('http://localhost:8080/api/v1/tickets', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
-          user_id: 1, // Simulasi Budi Staf Keuangan
+          user_id: user.id,
           category_id: Number(categoryId),
           subject,
           description,
@@ -50,7 +84,7 @@ export default function HelpdeskDashboard() {
         setSubject('');
         setDescription('');
         setPriority('low');
-        fetchTickets(); // Muat ulang tabel tiket otomatis
+        fetchTickets(token);
         alert('Tiket berhasil diterbitkan!');
       } else {
         const errText = await res.text();
@@ -63,13 +97,35 @@ export default function HelpdeskDashboard() {
     }
   };
 
+  if (!user) return <p className="p-8 text-slate-500">Memuat sesi...</p>;
+
   return (
     <main className="min-h-screen bg-slate-50 p-8 text-slate-800">
       <div className="max-w-5xl mx-auto space-y-8">
-        <header className="border-b pb-4">
-          <h1 className="text-2xl font-bold text-slate-900">Portal Layanan & Helpdesk IT</h1>
-          <p className="text-sm text-slate-500">Single Point of Contact (SPOC) Pelaporan Insiden & Permintaan Layanan</p>
+        <header className="border-b pb-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">Portal Layanan & Helpdesk IT</h1>
+            <p className="text-sm text-slate-500">
+              Halo, <span className="font-semibold text-slate-700">{user.name}</span> — Role:{' '}
+              <span className="uppercase px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-xs font-bold">
+                {user.role}
+              </span>
+            </p>
+          </div>
+          <button
+            onClick={handleLogout}
+            className="bg-slate-200 hover:bg-slate-300 text-slate-800 text-sm font-medium px-4 py-2 rounded-lg transition self-start"
+          >
+            Keluar (Logout)
+          </button>
         </header>
+
+        {/* Panel RBAC: Hanya tampil untuk Agent & Admin */}
+        {(user.role === 'agent' || user.role === 'admin') && (
+          <div className="bg-indigo-50 border border-indigo-200 p-4 rounded-xl text-indigo-900 text-sm">
+            <strong>Panel Teknisi Aktif:</strong> Anda login sebagai <b>{user.role.toUpperCase()}</b>. Anda memiliki hak akses untuk menangani dan memperbarui status tiket karyawan.
+          </div>
+        )}
 
         {/* Formulir Pembuatan Tiket */}
         <section className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
@@ -92,7 +148,7 @@ export default function HelpdeskDashboard() {
                 <label className="block text-sm font-medium mb-1">Tingkat Urgensi (Prioritas)</label>
                 <select
                   value={priority}
-                  onChange={(e) => setPriority(e.target.value as any)}
+                  onChange={(e) => setPriority(e.target.value as 'low' | 'medium' | 'high' | 'critical')}
                   className="w-full border border-slate-300 rounded-lg p-2.5 bg-white"
                 >
                   <option value="low">Low (Rendah)</option>
@@ -154,7 +210,9 @@ export default function HelpdeskDashboard() {
               <tbody className="divide-y text-sm">
                 {tickets.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="p-4 text-center text-slate-400">Belum ada tiket yang dilaporkan.</td>
+                    <td colSpan={5} className="p-4 text-center text-slate-400">
+                      Belum ada tiket yang dilaporkan.
+                    </td>
                   </tr>
                 ) : (
                   tickets.map((t) => (
