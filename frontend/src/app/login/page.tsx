@@ -34,7 +34,13 @@ export default function LoginPage() {
       localStorage.setItem('user', JSON.stringify(data.user));
 
       // Arahkan ke halaman utama dashboard
-      router.push('/');
+      if (data.user.role === 'admin') {
+        router.push('/admin');
+      } else if (data.user.role === 'agent') {
+        router.push('/agent');
+      } else {
+        router.push('/employee');
+      }
     } catch (err) {
       setError('Gagal terhubung ke server backend.');
     } finally {
