@@ -26,6 +26,11 @@ func (u *TicketUsecase) CreateTicket(ctx context.Context, req domain.CreateTicke
 	return u.repo.CreateTicketAtomic(ctx, req)
 }
 
-func (u *TicketUsecase) ListTickets(ctx context.Context) ([]domain.Ticket, error) {
+func (u *TicketUsecase) ListTickets(ctx context.Context, userID int64, role string) ([]domain.Ticket, error) {
+	// Karyawan biasa hanya boleh melihat tiket yang ia buat sendiri
+	if role == "employee" {
+		return u.repo.GetTicketsByUserID(ctx, userID)
+	}
+	// Agent dan Admin boleh melihat seluruh antrean tiket
 	return u.repo.GetAllTickets(ctx)
 }

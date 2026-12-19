@@ -89,3 +89,28 @@ func (r *TicketRepository) GetAllTickets(ctx context.Context) ([]domain.Ticket, 
 	}
 	return tickets, nil
 }
+
+func (r *TicketRepository) GetTicketsByUserID(ctx context.Context, userID int64) ([]domain.Ticket, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT id, ticket_number, user_id, category_id, subject, description, priority, status, sla_deadline, created_at 
+		FROM tickets 
+		WHERE user_id = $1 
+		ORDER BY created_at DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var tickets []domain.Ticket
+	for rows.Next() {
+		var t domain.Ticket
+		if err := rows.Scan(&t.ID, &t.TicketNumber, &t.UserID, &t.CategoryID, &t.Subject, &t.Description, &t.Priority, &t.Status, &t.SLADeadline, &t.CreatedAt); err != nil {
+			return nil, err
+		}
+		tickets = append(tickets, t)
+	}
+	if tickets == nil {
+		tickets = []domain.Ticket{}
+	}
+	return tickets, nil
+}
